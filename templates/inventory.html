@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="inventory-status">
+    <strong>Last updated: {{ updated }}, {{ row_count }} rows</strong>
+    <span>{{ bad_count }} bad barcodes</span>
+    {% if bad_count %}
+      <a class="button secondary" href="{{ url_for('inventory.download_bad_barcodes') }}">
+        Download rows with bad barcodes
+      </a>
+    {% endif %}
+  </section>
+
+  {% if message %}<p class="message">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <h2>Upload inventory export</h2>
+    <p>The upload replaces prior uploaded inventory. App-added rows remain unless their barcode is now in the upload.</p>
+    <form action="{{ url_for('inventory.upload_inventory') }}" method="post"
+          enctype="multipart/form-data" class="inline-form">
+      <input name="file" type="file" accept=".csv,.xlsx" required>
+      <button type="submit">Upload and map</button>
+    </form>
+  </section>
+
+  {% if state %}
+    <section class="panel">
+      <h2>Map inventory columns</h2>
+      {% if state.saved_applied %}<p class="message">Saved mapping applied.</p>{% endif %}
+      <form action="{{ url_for('inventory.configure_inventory') }}" method="post">
+        <input type="hidden" name="upload_name" value="{{ state.upload_name }}">
+        <input type="hidden" name="original_sheet" value="{{ state.sheet }}">
+        <input type="hidden" name="original_header_row" value="{{ state.header_row }}">
+        <div class="inline-form">
+          <label>Sheet
+            <select name="sheet">
+              {% for sheet in state.sheets %}
+                <option value="{{ sheet }}" {% if sheet == state.sheet %}selected{% endif %}>{{ sheet }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Header row
+            <input name="header_row" type="number" min="1" value="{{ state.header_row }}" required>
+          </label>
+          <button name="action" value="preview" type="submit">Update preview</button>
+        </div>
+
+        <div class="mapping-grid">
+          {% for field in inventory_fields %}
+            {% set suggestion = state.suggestions[field] %}
+            <label class="mapping-field">
+              <span>{{ field|replace('_', ' ')|title }}{% if field in required_fields %} *{% endif %}</span>
+              <select name="map_{{ field }}" {% if field in required_fields %}required{% endif %}>
+                {% if field not in required_fields %}<option value="">Not mapped</option>{% endif %}
+                {% for option in state.options %}
+                  <option value="{{ option.column }}"
+                          {% if option.column == suggestion.column %}selected{% endif %}>
+                    {{ option.column }} - {{ option.header }}{% if option.samples %} — {{ option.samples|join(' | ') }}{% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+              <small>Header confidence: {{ '%.0f'|format(suggestion.score * 100) }}%</small>
+              {% if suggestion.needs_confirm %}<span class="confirm-label">Please confirm</span>{% endif %}
+            </label>
+          {% endfor %}
+        </div>
+
+        <h3>Preview</h3>
+        <p>{{ state.row_count }} rows found. The first 10 appear below.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>PLU</th><th>Barcode</th><th>Description</th><th>Vendor</th>
+              <th>Vendor Part</th><th>Retail</th><th>Archived</th></tr></thead>
+            <tbody>
+              {% for item in state.preview %}
+                {% set row = item.row %}
+                <tr class="{% if item.bad_barcode %}bad-row{% endif %}">
+                  <td>{{ row[0] }}</td>
+                  <td>{{ row[1] }}{% if item.bad_barcode %}<strong class="bad-label">Bad barcode</strong>{% endif %}</td>
+                  <td>{{ row[2] }}</td><td>{{ row[3] }}</td>
+                  <td>{{ row[4] }}</td><td>{{ row[5] }}</td><td>{{ row[6] }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <button name="action" value="import" type="submit">Replace inventory with {{ state.row_count }} rows</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Search inventory</h2>
+    <form action="{{ url_for('inventory.inventory_page') }}" method="get" class="inline-form">
+      <label>Description or barcode
+        <input name="q" value="{{ query }}" placeholder="Search up to 100 results">
+      </label>
+      <button type="submit">Search</button>
+    </form>
+    {% if query %}
+      <p>{{ results|length }} results shown.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>PLU</th><th>Barcode</th><th>Description</th><th>Vendor</th>
+            <th>Vendor Part</th><th>Retail</th><th>Archived</th><th>Source</th></tr></thead>
+          <tbody>
+            {% for item in results %}
+              <tr class="{% if item.archived %}archived-row{% endif %}">
+                <td>{{ item.plu }}</td><td>{{ item.barcode }}</td><td>{{ item.description }}</td>
+                <td>{{ item.vendor }}</td><td>{{ item.vendor_part }}</td><td>{{ item.retail_price }}</td>
+                <td>{{ 'Yes' if item.archived else 'No' }}</td><td>{{ item.source }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="8">No matching inventory rows.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Inventory mapping</h2>
+    {% if mapping_state.rows %}
+      <form action="{{ url_for('inventory.edit_inventory_mapping') }}" method="post">
+        <div class="inline-form">
+          <label>Sheet <input name="sheet" value="{{ mapping_state.rows[0].sheet }}" required></label>
+          <label>Header row
+            <input name="header_row" type="number" min="1" value="{{ mapping_state.rows[0].header_row }}" required>
+          </label>
+        </div>
+        <div class="mapping-grid compact-mapping">
+          {% for field in inventory_fields %}
+            <label>{{ field|replace('_', ' ')|title }}
+              <input name="map_{{ field }}" value="{{ mapping_state.mapping[field] }}"
+                     {% if field in required_fields %}required{% endif %}>
+            </label>
+          {% endfor %}
+        </div>
+        <button type="submit">Save mapping</button>
+      </form>
+      <form action="{{ url_for('inventory.undo_inventory_mapping') }}" method="post" class="undo-form">
+        <button type="submit" class="secondary" {% if not mapping_state.can_undo %}disabled{% endif %}>Undo</button>
+      </form>
+    {% else %}
+      <p>No saved inventory mapping yet.</p>
+    {% endif %}
+  </section>
+{% endblock %}
+

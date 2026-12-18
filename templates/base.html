@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Prepricing</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('vendors') }}">Prepricing</a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('vendors') }}">Freight</a>
+      <a href="{{ url_for('rubric') }}">Pricing Guide</a>
+      <a href="{{ url_for('inventory.inventory_page') }}">GGC Barcodes</a>
+      <a href="{{ url_for('importer.import_page') }}">Vendor Import</a>
+      <a href="{{ url_for('order.order_page') }}">Order</a>
+      <a href="{{ url_for('exporter.export_page') }}">Export</a>
+    </nav>
+  </header>
+  <main>
+    <h1>{{ title }}</h1>
+    {% block content %}
+      <p>This page is ready for the next task.</p>
+    {% endblock %}
+  </main>
+</body>
+</html>
+
+

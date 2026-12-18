@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if message %}<p class="message">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <h2>Import from freight workbook</h2>
+    <form action="{{ url_for('import_vendors') }}" method="post" enctype="multipart/form-data"
+          class="inline-form">
+      <input name="file" type="file" accept=".xlsx" required>
+      <button type="submit">Preview import</button>
+    </form>
+    {% if preview %}
+      <div class="preview">
+        <h3>Confirm vendor import</h3>
+        <p>{{ preview.rows|length }} vendors found. Existing names will be updated.</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Action</th><th>Vendor</th><th>Discount</th><th>Freight</th>
+                <th>Pre-pricing</th><th>Notes / warnings</th></tr>
+            </thead>
+            <tbody>
+              {% for row in preview.rows %}
+                <tr class="{% if row.warning %}warning-row{% endif %}">
+                  <td>{{ row.action }}</td>
+                  <td>{{ row.name }}</td>
+                  <td>{{ row.discount_percent }}%</td>
+                  <td>{{ row.freight_per_item }}</td>
+                  <td>{{ row.prefee_per_item }}</td>
+                  <td>{{ row.notes }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <form action="{{ url_for('import_vendors') }}" method="post">
+          <textarea name="rows_json" hidden>{{ preview.rows_json }}</textarea>
+          <button name="confirm" value="1" type="submit">Confirm import</button>
+          <a class="button secondary" href="{{ url_for('vendors') }}">Cancel</a>
+        </form>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="panel wide-panel">
+    <h2>Freight</h2>
+    <div class="table-scroll">
+      <table class="vendor-table">
+        <thead>
+          <tr><th>Name</th><th>Discount %</th><th>Freight/item</th><th>Pre-pricing/item</th>
+            <th>Misc/item</th><th>Notes</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for vendor in vendors %}
+            <tr>
+              <td>
+                <form id="vendor-{{ vendor.id }}" action="{{ url_for('save_vendor', vendor_id=vendor.id) }}"
+                      method="post"></form>
+                <input form="vendor-{{ vendor.id }}" name="name" value="{{ vendor.name }}" required>
+              </td>
+              <td><input form="vendor-{{ vendor.id }}" name="discount_percent" type="number"
+                         min="0" max="100" step="0.001" value="{{ vendor.discount_percent }}"></td>
+              <td><input form="vendor-{{ vendor.id }}" name="freight_per_item" type="number"
+                         min="0" step="0.001" value="{{ vendor.freight_per_item or '0' }}"></td>
+              <td><input form="vendor-{{ vendor.id }}" name="prefee_per_item" type="number"
+                         min="0" step="0.001" value="{{ vendor.prefee_per_item or '0' }}"></td>
+              <td><input form="vendor-{{ vendor.id }}" name="misc_per_item" type="number"
+                         min="0" step="0.001" value="{{ vendor.misc_per_item or '0' }}"></td>
+              <td><textarea form="vendor-{{ vendor.id }}" name="notes" rows="2">{{ vendor.notes or '' }}</textarea></td>
+              <td class="actions">
+                <button form="vendor-{{ vendor.id }}" type="submit">Save</button>
+                <button form="delete-vendor-{{ vendor.id }}" type="submit" class="danger"
+                        onclick="return confirm('Delete this vendor?')">Delete</button>
+                <form id="delete-vendor-{{ vendor.id }}"
+                      action="{{ url_for('delete_vendor', vendor_id=vendor.id) }}" method="post"></form>
+              </td>
+            </tr>
+          {% endfor %}
+          <tr class="new-row">
+            <td>
+              <form id="add-vendor" action="{{ url_for('add_vendor') }}" method="post"></form>
+              <input form="add-vendor" name="name" placeholder="New vendor" required>
+            </td>
+            <td><input form="add-vendor" name="discount_percent" type="number" min="0" max="100" step="0.001"></td>
+            <td><input form="add-vendor" name="freight_per_item" type="number" min="0" step="0.001" value="0"></td>
+            <td><input form="add-vendor" name="prefee_per_item" type="number" min="0" step="0.001" value="0"></td>
+            <td><input form="add-vendor" name="misc_per_item" type="number" min="0" step="0.001" value="0"></td>
+            <td><textarea form="add-vendor" name="notes" rows="2"></textarea></td>
+            <td><button form="add-vendor" type="submit">Add vendor</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
+

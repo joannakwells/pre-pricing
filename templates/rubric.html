@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if message %}<p class="message">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <h2>Target margin</h2>
+    <form action="{{ url_for('save_margin') }}" method="post" class="inline-form">
+      <label>Margin %
+        <input name="margin_percent" type="number" min="0" max="99.999" step="0.001"
+               value="{{ margin_percent }}" required>
+      </label>
+      <button type="submit">Save margin</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Test a cost</h2>
+    <form action="{{ url_for('rubric') }}" method="get" class="inline-form">
+      <label>Landed cost
+        <input name="landed" type="number" min="0" step="0.001" value="{{ landed }}" required>
+      </label>
+      <button type="submit">Calculate</button>
+      {% if result %}<strong>Retail price: ${{ result }}</strong>{% endif %}
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Replace from a file</h2>
+    <p>Upload a CSV or XLSX containing one column of prices.</p>
+    <form action="{{ url_for('upload_rubric') }}" method="post" enctype="multipart/form-data"
+          class="inline-form">
+      <input name="file" type="file" accept=".csv,.xlsx" required>
+      <button type="submit">Preview replacement</button>
+    </form>
+    {% if preview %}
+      <div class="preview">
+        <h3>Confirm replacement</h3>
+        <p>Current count: <strong>{{ preview.before }}</strong> · New count:
+          <strong>{{ preview.after }}</strong></p>
+        <p class="price-preview">{{ preview.prices|join(', ') }}</p>
+        <form action="{{ url_for('upload_rubric') }}" method="post">
+          <textarea name="prices_json" hidden>{{ preview.prices_json }}</textarea>
+          <button name="confirm" value="1" type="submit" class="danger">
+            Replace entire rubric
+          </button>
+          <a class="button secondary" href="{{ url_for('rubric') }}">Cancel</a>
+        </form>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Price points</h2>
+    <form action="{{ url_for('save_price_point') }}" method="post" class="inline-form">
+      <label>New price
+        <input name="price" type="number" min="0" step="0.01" required>
+      </label>
+      <button name="action" value="add" type="submit">Add price</button>
+    </form>
+    <table class="compact-table">
+      <thead><tr><th>Price</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for price in price_points %}
+          <tr>
+            <td>
+              <form id="price-{{ loop.index }}" action="{{ url_for('save_price_point') }}"
+                    method="post"></form>
+              <input form="price-{{ loop.index }}" type="hidden" name="old_price" value="{{ price }}">
+              <input form="price-{{ loop.index }}" name="price" type="number" min="0"
+                     step="0.01" value="{{ price }}" required>
+            </td>
+            <td class="actions">
+              <button form="price-{{ loop.index }}" name="action" value="edit" type="submit">Save</button>
+              <button form="price-{{ loop.index }}" name="action" value="delete" type="submit"
+                      class="danger" onclick="return confirm('Delete this price point?')">Delete</button>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}
+

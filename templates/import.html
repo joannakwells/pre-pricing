@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if message %}<p class="message">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  {% if match_summaries %}
+    <section class="panel">
+      <h2>Match status</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Vendor</th>{% for status in match_statuses %}<th>{{ status|replace('_', ' ')|title }}</th>{% endfor %}<th></th></tr>
+          </thead>
+          <tbody>
+            {% for summary in match_summaries %}
+              <tr>
+                <td>{{ summary.name }}</td>
+                {% for status in match_statuses %}<td>{{ summary[status] }}</td>{% endfor %}
+                <td>
+                  <form action="{{ url_for('matching.run_matching_route', vendor_id=summary.id) }}" method="post">
+                    <button type="submit">Run matching</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Upload vendor file</h2>
+    <form action="{{ url_for('importer.upload_vendor_file') }}" method="post"
+          enctype="multipart/form-data" class="import-upload-form">
+      <label>Vendor
+        <select name="vendor_id">
+          <option value="">Choose a vendor</option>
+          {% for vendor in vendors %}
+            <option value="{{ vendor.id }}">{{ vendor.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <span class="form-or">or</span>
+      <label>New vendor name
+        <input name="new_vendor" placeholder="Type a new vendor">
+      </label>
+      <label>Vendor file
+        <input name="file" type="file" accept=".xlsx,.xls,.csv" required>
+      </label>
+      <button type="submit">Upload and map</button>
+    </form>
+  </section>
+
+  {% if state %}
+    <section class="panel">
+      <h2>Map {{ state.vendor_name }}</h2>
+      {% if state.saved_applied %}
+        <p class="message">Saved mapping applied.</p>
+      {% endif %}
+      <form action="{{ url_for('importer.configure_import') }}" method="post">
+        <input type="hidden" name="upload_name" value="{{ state.upload_name }}">
+        <input type="hidden" name="vendor_id" value="{{ state.vendor_id }}">
+        <input type="hidden" name="original_sheet" value="{{ state.sheet }}">
+        <input type="hidden" name="original_header_row" value="{{ state.header_row }}">
+        <div class="inline-form">
+          <label>Sheet
+            <select name="sheet">
+              {% for sheet in state.sheets %}
+                <option value="{{ sheet }}" {% if sheet == state.sheet %}selected{% endif %}>{{ sheet }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Header row
+            <input name="header_row" type="number" min="1" value="{{ state.header_row }}" required>
+          </label>
+          <button name="action" value="preview" type="submit">Update preview</button>
+        </div>
+
+        <div class="mapping-grid">
+          {% for field in import_fields %}
+            {% set suggestion = state.suggestions[field] %}
+            <label class="mapping-field">
+              <span>{{ field|replace('_', ' ')|title }}{% if field in required_fields %} *{% endif %}</span>
+              <select name="map_{{ field }}" {% if field in required_fields %}required{% endif %}>
+                {% if field not in required_fields %}<option value="">Not mapped</option>{% endif %}
+                {% for option in state.options %}
+                  <option value="{{ option.column }}"
+                          {% if option.column == suggestion.column %}selected{% endif %}>
+                    {{ option.column }} - {{ option.header }}{% if option.samples %} — {{ option.samples|join(' | ') }}{% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+              <small>Header confidence: {{ '%.0f'|format(suggestion.score * 100) }}%</small>
+              {% if suggestion.needs_confirm %}
+                <span class="confirm-label">Please confirm</span>
+              {% endif %}
+            </label>
+          {% endfor %}
+        </div>
+
+        <h3>Preview</h3>
+        <p>{{ state.item_count }} importable item rows found. The first 10 appear below.</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Source row</th><th>Description</th><th>Size</th><th>Vendor SKU</th>
+                <th>Barcode</th><th>Pack</th><th>Each cost</th></tr>
+            </thead>
+            <tbody>
+              {% for item in state.preview %}
+                <tr class="{% if item.bad_barcode %}bad-row{% endif %}">
+                  <td>{{ item.source_row }}</td>
+                  <td>{{ item.description }}</td>
+                  <td>{{ item.size }}</td>
+                  <td>{{ item.vendor_sku }}</td>
+                  <td>{{ item.barcode }}{% if item.bad_barcode %}<strong class="bad-label">Bad barcode</strong>{% endif %}</td>
+                  <td>{{ item.pack_qty }}</td>
+                  <td>{{ item.each_cost }}</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="7">No importable rows found with this mapping.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <button name="action" value="import" type="submit">Import {{ state.item_count }} items</button>
+      </form>
+    </section>
+  {% endif %}
+
+  {% if recent_items %}
+    <section class="panel">
+      <h2>Imported items</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Row</th><th>Sheet</th><th>Description</th><th>Size</th>
+            <th>Barcode</th><th>Pack</th><th>Each cost</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for item in recent_items %}
+              <tr class="{% if item.bad_barcode %}bad-row{% endif %}">
+                <td>{{ item.source_row }}</td><td>{{ item.sheet }}</td><td>{{ item.description }}</td>
+                <td>{{ item.size }}</td>
+                <td>{{ item.barcode }}{% if item.bad_barcode %}<strong class="bad-label">Bad barcode</strong>{% endif %}</td>
+                <td>{{ item.pack_qty }}</td>
+                <td>{{ item.each_cost }}</td><td>{{ item.match_status }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Mappings</h2>
+    {% for group in mapping_groups %}
+      <details class="mapping-details" {% if group.rows %}open{% endif %}>
+        <summary>{{ group.vendor.name }}</summary>
+        {% if group.rows %}
+          <form action="{{ url_for('importer.edit_mapping', vendor_id=group.vendor.id) }}" method="post">
+            <div class="inline-form">
+              <label>Sheet <input name="sheet" value="{{ group.rows[0].sheet }}" required></label>
+              <label>Header row
+                <input name="header_row" type="number" min="1" value="{{ group.rows[0].header_row }}" required>
+              </label>
+            </div>
+            <div class="mapping-grid compact-mapping">
+              {% for field in import_fields %}
+                <label>{{ field|replace('_', ' ')|title }}
+                  <input name="map_{{ field }}" value="{{ group.mapping[field] }}"
+                         {% if field in required_fields %}required{% endif %}>
+                </label>
+              {% endfor %}
+            </div>
+            <button type="submit">Save mapping</button>
+          </form>
+          <form action="{{ url_for('importer.undo_mapping', vendor_id=group.vendor.id) }}" method="post"
+                class="undo-form">
+            <button type="submit" class="secondary" {% if not group.can_undo %}disabled{% endif %}>Undo</button>
+          </form>
+        {% else %}
+          <p>No saved mapping yet.</p>
+        {% endif %}
+      </details>
+    {% else %}
+      <p>Add or import a vendor to create its first mapping.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

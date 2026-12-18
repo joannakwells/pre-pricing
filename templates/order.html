@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="order-controls panel">
+    <form action="{{ url_for('order.order_page') }}" method="get" class="inline-form">
+      <label>Vendor
+        <select name="vendor_id" onchange="this.form.submit()">
+          {% for vendor in vendors %}
+            <option value="{{ vendor.id }}"
+                    {% if selected_vendor and vendor.id == selected_vendor.id %}selected{% endif %}>
+              {{ vendor.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    </form>
+    {% if selected_vendor %}
+      <form action="{{ url_for('order.run_matching', vendor_id=selected_vendor.id) }}" method="post">
+        <button type="submit">Run matching</button>
+      </form>
+    {% endif %}
+  </section>
+
+  {% if selected_vendor %}
+    <section class="order-summary" id="order-summary">
+      <div><strong id="summary-items">{{ summary["items"] }}</strong><span>Items with qty</span></div>
+      <div><strong id="summary-plants">{{ summary.plants }}</strong><span>Total plants</span></div>
+      <div><strong>$<span id="summary-wholesale">{{ summary.wholesale }}</span></strong><span>Wholesale cost</span></div>
+      <div><strong id="summary-needs-match">{{ summary.needs_match }}</strong><span>Need a match</span></div>
+    </section>
+
+    <section class="order-filters panel" aria-label="Order filters">
+      <label>Search
+        <input id="order-search" type="search" placeholder="Description, size, SKU or barcode">
+      </label>
+      <label class="check-label"><input id="filter-ordered" type="checkbox"> Ordered only</label>
+      <label class="check-label"><input id="filter-match" type="checkbox"> Needs match</label>
+      <label class="check-label"><input id="filter-no-barcode" type="checkbox"> No barcode</label>
+      <label class="check-label"><input id="filter-overridden" type="checkbox"> Overridden</label>
+      <label>Status
+        <select id="filter-status">
+          <option value="">All statuses</option>
+          {% for status in statuses %}
+            <option value="{{ status }}">{{ status|replace('_', ' ')|title }}</option>
+          {% endfor %}
+          <option value="unmatched">Unmatched</option>
+        </select>
+      </label>
+      <span id="visible-count">{{ rows|length }} rows</span>
+    </section>
+
+    <div class="order-grid-wrap">
+      <table id="order-grid" class="order-grid" data-vendor-id="{{ selected_vendor.id }}">
+        <thead>
+          <tr>
+            <th data-sort="text">Description</th><th data-sort="text">Size</th>
+            <th data-sort="text">Vendor SKU</th><th data-sort="text">Barcode</th>
+            <th data-sort="number">Each Cost</th><th data-sort="number">Landed Cost</th>
+            <th data-sort="number">Calculated Price</th><th data-sort="number">Override Price</th>
+            <th data-sort="number">Final Price</th><th data-sort="number">Margin %</th>
+            <th data-sort="number">Order Qty</th><th data-sort="text">Match status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in rows %}
+            <tr data-item-id="{{ item.id }}"
+                data-search="{{ (item.description ~ ' ' ~ item.size ~ ' ' ~ item.vendor_sku ~ ' ' ~ item.barcode)|lower }}"
+                data-status="{{ item.match_status or '' }}"
+                data-qty="{{ item.order_qty or 0 }}"
+                data-no-barcode="{{ '1' if not item.barcode else '0' }}"
+                data-overridden="{{ '1' if item.override_price else '0' }}">
+              <td data-sort-value="{{ item.description|lower }}">{{ item.description }}</td>
+              <td data-sort-value="{{ item.size|lower }}">{{ item.size }}</td>
+              <td data-sort-value="{{ item.vendor_sku|lower }}">{{ item.vendor_sku }}</td>
+              <td data-sort-value="{{ item.barcode }}"
+                  style="background: {{ status_colors.get(item.match_status, 'transparent') }}">
+                {{ item.barcode or 'No barcode' }}
+              </td>
+              <td data-sort-value="{{ item.each_cost }}">{{ item.each_cost_display }}</td>
+              <td data-sort-value="{{ item.landed_cost }}">{{ item.landed_cost }}</td>
+              <td data-sort-value="{{ item.calculated_price }}" title="{{ item.pricing_error }}">
+                {{ item.calculated_price or 'Above rubric' }}
+              </td>
+              <td class="override-cell {% if item.override_price %}has-override{% endif %}"
+                  data-sort-value="{{ item.override_price }}">
+                <div class="save-field">
+                  <input class="override-input" type="number" min="0.01" step="0.01"
+                         value="{{ item.override_price }}" aria-label="Override price for {{ item.description }}">
+                  <span class="saved-tick" aria-live="polite">✓ saved</span>
+                </div>
+                <small class="override-warning {% if not item.override_warning %}hidden{% endif %}">
+                  Use a whole dollar or a price ending in .95
+                </small>
+              </td>
+              <td class="final-price" data-sort-value="{{ item.final_price }}">{{ item.final_price }}</td>
+              <td class="margin-cell {% if item.below_target %}below-target{% endif %}"
+                  data-sort-value="{{ item.margin_percent }}">
+                {% if item.margin_percent %}{{ item.margin_percent }}%{% endif %}
+              </td>
+              <td data-sort-value="{{ item.order_qty or 0 }}">
+                <div class="save-field">
+                  <input class="qty-input" type="number" min="0" step="1"
+                         value="{{ item.order_qty or 0 }}" aria-label="Order quantity for {{ item.description }}">
+                  <span class="saved-tick" aria-live="polite">✓ saved</span>
+                </div>
+              </td>
+              <td data-sort-value="{{ item.match_status or '' }}">
+                <span class="status-text">{{ (item.match_status or 'unmatched')|replace('_', ' ')|title }}</span>
+                {% if item.match_status == 'suggested' %}
+                  <button type="button" class="confirm-match" data-item-id="{{ item.id }}">Confirm match</button>
+                {% elif item.match_status in ('linked', 'new') and item.inventory_id %}
+                  <button type="button" class="undo-match" data-item-id="{{ item.id }}">Undo</button>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <dialog id="match-dialog">
+      <form method="dialog" class="dialog-close"><button aria-label="Close">Close</button></form>
+      <h2>Confirm match</h2>
+      <p id="match-item-name"></p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Score</th><th>Description</th><th>Size</th><th>Retail</th>
+            <th>Barcode</th><th>PLU</th><th></th></tr></thead>
+          <tbody id="candidate-list"></tbody>
+        </table>
+      </div>
+      <button type="button" id="choose-new" class="secondary">None of these (new item)</button>
+    </dialog>
+    <script id="candidate-data" type="application/json">{{ candidates|tojson }}</script>
+    <script src="{{ url_for('static', filename='order.js') }}" defer></script>
+  {% else %}
+    <section class="panel"><p>Import a vendor catalog to begin an order.</p></section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if message %}<p class="message">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  <section class="panel">
+    <h2>{{ year }} files</h2>
+    <p>Each download runs independently. Warnings are informational and never prevent a file from downloading.</p>
+    {% if rows %}
+      <div class="table-scroll">
+        <table class="export-table">
+          <thead>
+            <tr>
+              <th>Vendor</th><th>Pre-export check</th><th>Vendor file</th><th>VMX file</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td>
+                  <strong>{{ row.vendor.name }}</strong><br>
+                  <small>{{ row.counts.total }} catalog items; {{ row.counts.ordered }} ordered</small>
+                </td>
+                <td>
+                  <ul class="warning-list">
+                    <li class="{% if row.counts.ordered_no_barcode %}warning-text{% endif %}">
+                      {{ row.counts.ordered_no_barcode }} ordered items with no barcode
+                    </li>
+                    <li class="{% if row.counts.suggested %}warning-text{% endif %}">
+                      {{ row.counts.suggested }} unconfirmed suggested matches
+                    </li>
+                    <li class="{% if row.counts.bad_barcodes %}warning-text{% endif %}">
+                      {{ row.counts.bad_barcodes }} bad barcodes
+                    </li>
+                    <li>{{ row.counts.pos_rows }} rows eligible for the VMX file</li>
+                  </ul>
+                </td>
+                <td>
+                  {% if row.has_upload %}
+                    <a class="button" href="{{ url_for('exporter.download_vendor_file', vendor_id=row.vendor.id) }}">
+                      Download vendor file
+                    </a>
+                    {% if row.conversion_note %}<small class="conversion-note">{{ row.conversion_note }}</small>{% endif %}
+                  {% else %}
+                    <span class="muted">Import this vendor file again to restore the original workbook link.</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <a class="button" href="{{ url_for('exporter.download_pos_file', vendor_id=row.vendor.id) }}">
+                    Download VMX file
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Import a vendor catalog to create export files.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel new-year-panel">
+    <h2>Start new year</h2>
+    <p>
+      This archives the current database as <code>{{ year }}.db</code>, clears vendor catalog items,
+      and starts {{ year|int + 1 }}. Vendors, the rubric, saved column mappings, and inventory are kept.
+    </p>
+    <form action="{{ url_for('exporter.start_new_year') }}" method="post"
+          onsubmit="return confirm('Archive {{ year }} and clear all vendor catalog items? This cannot be undone from the app.')">
+      <input type="hidden" name="confirmed" value="yes">
+      <button type="submit" class="danger">Start new year</button>
+    </form>
+  </section>
+{% endblock %}
